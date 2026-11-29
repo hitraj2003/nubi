@@ -585,6 +585,7 @@ pub fn run(
     let reduced = settings.reduce_motion || native::system_reduced_motion();
     ui.global::<Theme>().set_reduced(reduced);
     models(&ui, &host);
+    let _controls = crate::controls::Controls::connect(&ui);
     let notch = Notch::connect(&ui, host.clone());
     let weak = ui.as_weak();
     ui.global::<crate::NotchData>().on_focus_input(move || {

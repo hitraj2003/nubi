@@ -1,0 +1,40 @@
+// Controls tab state. One row per catalog tile, kept in catalog order so a tile keeps
+// its element (and its position animation) while the layout changes.
+export struct ControlTile {
+    id: string, name: string, icon: string, section: string,
+    shown: bool, toggle: bool, on: bool, sub: string,
+    col: int, row: int, w: int, h: int,
+    // Slider tiles (bri, vol): 0..100.
+    value: float,
+}
+export struct ControlSlot { key: string, name: string, on: bool, wide: bool, can-wide: bool, sub: string }
+export struct ControlChoice { key: string, name: string }
+export struct ControlDevice { icon: string, name: string, percent: int, charging: bool }
+
+export global ControlsData {
+    in-out property <[ControlTile]> tiles: [];
+    in-out property <[ControlSlot]> slots: [];
+    in-out property <[ControlChoice]> slot-choices: [];
+    in-out property <[ControlDevice]> devices: [];
+    in-out property <int> rows: 4;
+    in-out property <bool> editing;
+    in-out property <bool> gallery;
+    in-out property <string> output-name;
+    in-out property <bool> muted;
+    callback toggle(string);
+    callback set-value(string, float);
+    // Drag previews: the grid reflows live; commit-preview keeps it, end-preview drops it.
+    callback place(string, int, int);
+    callback cycle(string);
+    callback resize(string, float, float);
+    callback commit-preview();
+    callback end-preview();
+    callback remove(string);
+    callback add(string);
+    callback reset();
+    callback set-slot(int, string);
+    callback flip-wide(int);
+    callback toggle-slot(int);
+    callback toggle-mute();
+    callback done-editing();
+}

@@ -33,6 +33,8 @@ pub struct Notch {
     panel_holds: Rc<RefCell<BTreeSet<u64>>>,
     notch_holds: Rc<RefCell<BTreeSet<u64>>>,
     seen: BTreeSet<u64>,
+    /// Open height held while the Controls tab is in edit mode.
+    pub edit_height: Option<f64>,
     pub hovering: bool,
     pub clicked: bool,
     pub dragging: bool,
@@ -64,6 +66,7 @@ impl Notch {
             notch_holds: Rc::default(),
             seen: BTreeSet::new(),
             hovering: false,
+            edit_height: None,
             clicked: false,
             dragging: false,
             fold_since: Instant::now(),

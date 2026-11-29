@@ -11,6 +11,9 @@ import { NotchData, NotchProvider } from "notch-data.slint";
 import { Fixture } from "fixture.slint";
 import { Arc, ProviderMark, SourceIcon, Hint } from "parity-widgets.slint";
 import { LiveSessionRow, RequestCard, UpdateCard, NotchButton, NotchTip } from "notch-cards.slint";
+import { ControlsPane } from "controls.slint";
+import { ControlsData } from "controls-data.slint";
+export { ControlsData, ControlTile, ControlSlot, ControlChoice, ControlDevice } from "controls-data.slint";
 import "../assets/Geist400.ttf";
 import "../assets/Geist500.ttf";
 import "../assets/Geist600.ttf";
@@ -131,7 +134,9 @@ export component NotchWindow inherits Window {
     private property <int> focus-tab: -1;
     private property <int> tip-index: -1;
     private property <length> tab-tip-x;
-    private property <[string]> tab-names: ["Waiting", "Sessions", "Usage", "DeskTime"];
+    private property <[string]> tab-names: ["Waiting", "Sessions", "Usage", "DeskTime", "Controls"];
+    // Display order of the tab strip. Controls (internal index 4) shows first.
+    private property <[int]> tab-order: NotchData.desk-visible ? [4, 0, 1, 2, 3] : [4, 0, 1, 2];
     // Pane rise from old-nubi island.css: 6px up and fade in over 380ms on open and tab change,
     // rows staggered by 28ms. Ease approximates cubic-bezier(.22,1,.36,1) as ease-out quint.
     private property <duration> pane-born;
@@ -166,6 +171,7 @@ export component NotchWindow inherits Window {
     out property <length> banner-space: root.inline-notifications && root.alert-active ? inline-banner.height + 8px : 0px;
     out property <length> requests-content-height: max(42px, requests-layout.preferred-height + (NotchData.update.id == "" ? 0px : update-card.height + (NotchData.requests.length == 0 ? 0px : Theme.space)));
     out property <bool> update-card-held: update-card.held;
+    out property <length> controls-content-height: controls-pane.content-height + 6px;
     // Animation settling is an acknowledgment rule, not a reason to pause a
     // readable notice. Only an actually clipped/hidden card holds its clock.
     out property <bool> update-card-visible: root.ready && root.opened && root.view-mode == 3 && root.tab == 0
@@ -315,9 +321,10 @@ export component NotchWindow inherits Window {
                     TouchArea { pointer-event(event) => { if event.kind == down && event.button == left { root.drag-start(); } } }
                     Rectangle { x: root.tab-x * 1px; y: 2px; width: root.tab-width * 1px; height: 28px;
                         border-radius: 14px; background: Theme.notch-ink-12; }
-                    tabs-strip := HorizontalLayout { x: 0px; y: 2px; height: 28px; spacing: 6px;
+                    tabs-strip := HorizontalLayout { x: 0px; y: 2px; height: 28px; spacing: root.side ? 4px : 6px;
                         width: self.preferred-width;
-                        for icon[index] in ["inbox", "sessions", "usage", "desktime"] : Rectangle {
+                        for index[position] in root.tab-order : Rectangle {
+                            private property <string> icon: ["inbox", "sessions", "usage", "desktime", "controls"][index];
                             private property <bool> selected: root.tab == index;
                             private property <bool> hot: tab-touch.has-hover || tab-key.has-focus;
                             changed hot => {
@@ -329,10 +336,9 @@ export component NotchWindow inherits Window {
                             changed width => { if self.selected { root.tab-geometry(self.x / 1px, self.width / 1px); } }
                             private property <int> requested-focus: root.focus-tab;
                             changed requested-focus => { if root.focus-tab == index { tab-key.focus(); } }
-                            visible: index != 3 || NotchData.desk-visible;
                             private property <length> badge-width: count.text == "" ? 0px : max(16px, count.preferred-width + 8px);
                             private property <length> label-space: selected ? tab-label.preferred-width + 6px : 0px;
-                            width: 36px + label-space + (badge-width == 0px ? 0px : badge-width + 4px);
+                            width: (root.side ? 30px : 36px) + label-space + (badge-width == 0px ? 0px : badge-width + 4px);
                             height: 28px;
                             border-radius: 14px; background: tab-touch.pressed ? Theme.notch-ink-14
                                 : root.tab-width <= 0 && self.selected ? Theme.notch-ink-12
@@ -342,7 +348,7 @@ export component NotchWindow inherits Window {
                             animate transform-scale { duration: Theme.reduced ? 0ms : 220ms; easing: cubic-bezier(0.34,1.56,0.64,1); }
                             SourceIcon { x: Theme.align(10px, parent.absolute-position.x);
                                 y: Theme.align(6px, parent.absolute-position.y); width: Theme.snap(16px); height: self.width;
-                                name: icon; colorize: parent.selected || parent.hot ? Theme.ink : Theme.ink-2;
+                                name: parent.icon; colorize: parent.selected || parent.hot ? Theme.ink : Theme.ink-2;
                                 animate colorize { duration: Theme.reduced ? 0ms : 150ms; } }
                             tab-label := Text { x: 32px; height: 28px; vertical-alignment: center; text: parent.selected ? root.tab-names[index] : ""; color: Theme.ink; font-size: 12px; }
                             Rectangle { x: 30px + parent.label-space; y: 6px; height: 16px; width: parent.badge-width; border-radius: 8px;
@@ -353,8 +359,8 @@ export component NotchWindow inherits Window {
                             tab-touch := TouchArea { mouse-cursor: pointer; clicked => { NotchData.focus-input(); tab-key.focus(); root.tab = index; root.tab-selected(index); } }
                             tab-key := FocusScope { width: 0px; height: 0px; key-pressed(event) => {
                                 if event.text == " " || event.text == "\n" { root.tab = index; root.tab-selected(index); return accept; }
-                                if event.text == Key.Home || event.text == Key.End { root.tab = event.text == Key.Home ? 0 : NotchData.desk-visible ? 3 : 2; root.focus-tab = root.tab; root.tab-selected(root.tab); return accept; }
-                                if event.text == Key.LeftArrow || event.text == Key.RightArrow { root.tab = clamp(index + (event.text == Key.LeftArrow ? -1 : 1),0,NotchData.desk-visible ? 3 : 2); root.focus-tab = root.tab; root.tab-selected(root.tab); return accept; } return reject;
+                                if event.text == Key.Home || event.text == Key.End { root.tab = root.tab-order[event.text == Key.Home ? 0 : root.tab-order.length - 1]; root.focus-tab = root.tab; root.tab-selected(root.tab); return accept; }
+                                if event.text == Key.LeftArrow || event.text == Key.RightArrow { root.tab = root.tab-order[clamp(position + (event.text == Key.LeftArrow ? -1 : 1), 0, root.tab-order.length - 1)]; root.focus-tab = root.tab; root.tab-selected(root.tab); return accept; } return reject;
                             } }
                             accessible-role: AccessibleRole.tab; accessible-label: root.tab-names[index]; accessible-checkable: true; accessible-checked: root.tab == index;
                             accessible-action-default => { root.tab = index; root.tab-selected(index); }
@@ -403,8 +409,8 @@ export component NotchWindow inherits Window {
                     // Rows carry their own staggered fade; fading the whole viewport too would
                     // nest a second full-size offscreen layer per frame.
                     opacity: root.tab >= 2 ? root.pane-p : 1;
-                    content-height: root.tab == 0 ? root.requests-content-height : root.tab == 1 ? sessions-layout.preferred-height : root.tab == 2 ? (root.side ? NotchData.providers.length : 1) * 120px : NotchData.desk-height;
-                    interactive: root.menu-key == "";
+                    content-height: root.tab == 0 ? root.requests-content-height : root.tab == 1 ? sessions-layout.preferred-height : root.tab == 2 ? (root.side ? NotchData.providers.length : 1) * 120px : root.tab == 4 ? controls-pane.content-height : NotchData.desk-height;
+                    interactive: root.menu-key == "" && !(root.tab == 4 && ControlsData.editing);
                     requests-layout := VerticalLayout { visible: root.tab == 0; width: parent.width; spacing: Theme.space;
                         for request[index] in NotchData.requests : RequestCard { request: request; opacity: root.row-rise(index); }
                     }
@@ -442,6 +448,7 @@ export component NotchWindow inherits Window {
                             }
                         }
                     }
+                    controls-pane := ControlsPane { visible: root.tab == 4; x: 0px; y: 6px; width: parent.width; height: self.content-height; }
                     if root.tab == 3 : Rectangle {
                         for section in NotchData.desk-sections : Rectangle {
                             x: section.column * (parent.width + 8px) / max(1,section.columns); y: section.y;

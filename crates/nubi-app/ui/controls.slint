@@ -1,0 +1,449 @@
+// Controls tab: a grid of tiles the user arranges in edit mode.
+// Spec: docs/mockups/controls-tab.html. Plan: docs/plans/2026-11-29-controls-native.md.
+import { Theme } from "theme.slint";
+import { ControlsData, ControlTile, ControlSlot } from "controls-data.slint";
+import { Arc } from "parity-widgets.slint";
+
+export component CtlIcon inherits Image {
+    in property <string> name;
+    source: name == "air" ? @image-url("../assets/controls/air.svg") : name == "airplay" ? @image-url("../assets/controls/airplay.svg") : name == "batt" ? @image-url("../assets/controls/batt.svg") : name == "bolt" ? @image-url("../assets/controls/bolt.svg") : name == "bt" ? @image-url("../assets/controls/bt.svg") : name == "check" ? @image-url("../assets/controls/check.svg") : name == "dl" ? @image-url("../assets/controls/dl.svg") : name == "focus" ? @image-url("../assets/controls/focus.svg") : name == "gear" ? @image-url("../assets/controls/gear.svg") : name == "grid" ? @image-url("../assets/controls/grid.svg") : name == "head" ? @image-url("../assets/controls/head.svg") : name == "hot" ? @image-url("../assets/controls/hot.svg") : name == "keys" ? @image-url("../assets/controls/keys.svg") : name == "lock" ? @image-url("../assets/controls/lock.svg") : name == "mic" ? @image-url("../assets/controls/mic.svg") : name == "mouse" ? @image-url("../assets/controls/mouse.svg") : name == "music" ? @image-url("../assets/controls/music.svg") : name == "muted" ? @image-url("../assets/controls/muted.svg") : name == "next" ? @image-url("../assets/controls/next.svg") : name == "night" ? @image-url("../assets/controls/night.svg") : name == "pad" ? @image-url("../assets/controls/pad.svg") : name == "pause" ? @image-url("../assets/controls/pause.svg") : name == "play" ? @image-url("../assets/controls/play.svg") : name == "plug" ? @image-url("../assets/controls/plug.svg") : name == "prev" ? @image-url("../assets/controls/prev.svg") : name == "project" ? @image-url("../assets/controls/project.svg") : name == "saver" ? @image-url("../assets/controls/saver.svg") : name == "share" ? @image-url("../assets/controls/share.svg") : name == "sun" ? @image-url("../assets/controls/sun.svg") : name == "sun-0" ? @image-url("../assets/controls/sun-0.svg") : name == "sun-1" ? @image-url("../assets/controls/sun-1.svg") : name == "timer" ? @image-url("../assets/controls/timer.svg") : name == "vol" ? @image-url("../assets/controls/vol.svg") : name == "vol-0" ? @image-url("../assets/controls/vol-0.svg") : name == "vol-1" ? @image-url("../assets/controls/vol-1.svg") : name == "wifi" ? @image-url("../assets/controls/wifi.svg") : @image-url("../assets/controls/grid.svg");
+}
+
+// Color a toggle shows when on.
+global Ctl {
+    public pure function tint(key: string) -> color {
+        return key == "focus" ? Theme.ctl-violet
+        : key == "night" || key == "saver" || key == "air" ? Theme.warn
+        : key == "hot" ? Theme.ok : Theme.info;
+    }
+}
+
+component Spring inherits Rectangle {
+    in property <bool> pressed;
+    transform-scale: self.pressed && !Theme.reduced ? 0.93 : 1;
+    animate transform-scale { duration: Theme.reduced ? 0ms : 380ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+}
+
+component ToggleTile inherits Rectangle {
+    in property <ControlTile> tile;
+    in property <bool> editing;
+    private property <bool> action: tile.id == "project" || tile.id == "settings";
+    private property <bool> lit: tile.on && !self.action;
+    border-radius: self.height / 2;
+    background: self.lit ? Theme.ctl-on : Theme.ctl-tile;
+    animate background { duration: Theme.reduced ? 0ms : 160ms; }
+    if root.tile.w == 1 : CtlIcon { x: (parent.width - 22px) / 2; y: (parent.height - 22px) / 2; width: 22px; height: 22px;
+        name: root.tile.icon; colorize: root.lit ? Ctl.tint(root.tile.id) : Theme.ink; }
+    if root.tile.w > 1 : Rectangle {
+        Rectangle { x: 10px; y: (parent.height - 42px) / 2; width: 42px; height: 42px; border-radius: 21px;
+            background: root.lit ? Ctl.tint(root.tile.id) : Theme.row-hover;
+            CtlIcon { x: 11px; y: 11px; width: 20px; height: 20px; name: root.tile.icon; colorize: root.lit ? #ffffff : Theme.ink; }
+        }
+        Text { x: 62px; y: parent.height / 2 - 17px; width: parent.width - 78px; height: 18px; text: root.tile.name;
+            color: root.lit ? Theme.ctl-on-ink : Theme.ink; font-family: Theme.semibold; font-size: 13px; overflow: elide; vertical-alignment: center; }
+        Text { x: 62px; y: parent.height / 2 + 1px; width: parent.width - 78px; height: 16px; text: root.tile.sub;
+            color: root.lit ? Theme.ctl-on-ink.with-alpha(0.65) : Theme.ink-2; font-size: 11px; overflow: elide; vertical-alignment: center; }
+    }
+}
+
+component SlotButton inherits Rectangle {
+    in property <ControlSlot> slot;
+    in property <bool> editing;
+    in property <length> size;
+    callback activate();
+    private property <bool> empty: root.slot.key == "";
+    border-radius: root.size / 2;
+    background: root.empty ? transparent : root.slot.wide ? (root.slot.on ? Theme.ctl-on : Theme.row-hover)
+        : root.slot.on ? Ctl.tint(root.slot.key) : Theme.notch-ink-14;
+    border-width: root.empty || root.editing ? 1.5px : 0px;
+    border-color: root.editing ? Theme.ink-3 : Theme.track;
+    animate background { duration: Theme.reduced ? 0ms : 200ms; }
+    transform-scale: touch.pressed && !Theme.reduced ? 0.88 : 1;
+    animate transform-scale { duration: Theme.reduced ? 0ms : 380ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+    if root.empty && root.editing : Text { width: parent.width; height: parent.height; text: "+"; color: Theme.ink-3; font-size: 20px;
+        horizontal-alignment: center; vertical-alignment: center; }
+    if !root.empty && !root.slot.wide : CtlIcon { x: (parent.width - 22px) / 2; y: (parent.height - 22px) / 2; width: 22px; height: 22px;
+        name: root.slot.key; colorize: root.slot.on ? #ffffff : Theme.ink; }
+    if !root.empty && root.slot.wide : Rectangle {
+        Rectangle { x: 3px; y: (parent.height - 44px) / 2; width: 44px; height: 44px; border-radius: 22px;
+            background: root.slot.on ? Ctl.tint(root.slot.key) : Theme.row-hover;
+            CtlIcon { x: 11px; y: 11px; width: 22px; height: 22px; name: root.slot.key; colorize: root.slot.on ? #ffffff : Theme.ink; }
+        }
+        Text { x: 55px; y: parent.height / 2 - 16px; width: parent.width - 67px; height: 16px; text: root.slot.name; overflow: elide;
+            color: root.slot.on ? Theme.ctl-on-ink : Theme.ink; font-family: Theme.semibold; font-size: 12px; vertical-alignment: center; }
+        Text { x: 55px; y: parent.height / 2; width: parent.width - 67px; height: 14px; text: root.slot.sub; overflow: elide;
+            color: root.slot.on ? Theme.ctl-on-ink.with-alpha(0.65) : Theme.ink-2; font-size: 10px; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.activate(); } }
+    accessible-role: checkbox;
+    accessible-label: root.empty ? "Empty slot" : root.slot.name;
+    accessible-checkable: !root.editing && !root.empty; accessible-checked: root.slot.on;
+    accessible-action-default => { root.activate(); }
+}
+
+component ConnTile inherits Rectangle {
+    in property <ControlTile> tile;
+    in property <bool> editing;
+    callback pick-slot(int, length, length);
+    // 2x2: 2 columns x 2 rows; 4x1: 4 columns; 2x1: the first two slots in one row.
+    private property <int> columns: tile.w == 4 ? 4 : 2;
+    private property <int> count: tile.w == 2 && tile.h == 1 ? 2 : 4;
+    private property <length> pad-x: tile.w == 4 ? 14px : tile.h == 1 ? 8px : 12px;
+    private property <length> pad-y: tile.h == 1 ? 0px : 12px;
+    private property <length> cell-w: (self.width - 2 * self.pad-x - (self.columns - 1) * 10px) / self.columns;
+    private property <length> cell-h: tile.h == 1 ? self.height : (self.height - 2 * self.pad-y - 10px) / 2;
+    private property <length> size: tile.w == 2 && tile.h == 1 ? 44px : 50px;
+    border-radius: 24px; background: Theme.ctl-tile;
+    for slot[index] in ControlsData.slots : SlotButton {
+        // The slot right of a wide slot is covered by it.
+        private property <bool> covered: index > 0 && ControlsData.slots[index - 1].wide && ControlsData.slots[index - 1].key != "";
+        private property <int> at-col: mod(index, root.columns);
+        private property <int> at-line: floor(index / root.columns);
+        private property <bool> stretched: slot.wide && slot.key != "" && slot.can-wide;
+        visible: index < root.count && !self.covered;
+        slot: { key: slot.key, name: slot.name, on: slot.on, wide: self.stretched, can-wide: slot.can-wide, sub: slot.sub };
+        editing: root.editing;
+        size: root.size;
+        x: root.pad-x + self.at-col * (root.cell-w + 10px) + (self.stretched ? 0px : (root.cell-w - root.size) / 2);
+        y: root.pad-y + self.at-line * (root.cell-h + 10px) + (root.cell-h - root.size) / 2;
+        width: self.stretched ? 2 * root.cell-w + 10px : root.size;
+        height: root.size;
+        activate => {
+            if root.editing { root.pick-slot(index, self.x, self.y + self.height); }
+            else if slot.key != "" { ControlsData.toggle-slot(index); }
+        }
+    }
+}
+
+component SliderTile inherits Rectangle {
+    in property <ControlTile> tile;
+    in property <bool> editing;
+    private property <bool> vertical: tile.w == 1 && tile.h == 2;
+    private property <bool> muted: tile.id == "vol" && ControlsData.muted;
+    // Glyph follows the level: fewer sound waves or shorter sun rays as it drops.
+    private property <string> glyph: tile.id == "vol"
+        ? (self.muted || tile.value <= 0 ? "muted" : tile.value < 34 ? "vol-0" : tile.value < 67 ? "vol-1" : "vol")
+        : tile.id == "bri" ? (tile.value < 34 ? "sun-0" : tile.value < 67 ? "sun-1" : "sun") : tile.icon;
+    private property <float> target: self.muted ? 0 : tile.value;
+    // Displayed level eases toward the target so wheel steps and jumps glide.
+    private property <float> shown: self.target;
+    // Pointer drags follow instantly; only wheel and outside changes glide.
+    in-out property <bool> held;
+    animate shown { duration: Theme.reduced || root.held ? 0ms : 70ms; easing: ease-out; }
+    border-radius: 24px; background: Theme.ctl-tile; clip: true;
+    // Mouse wheel over the tile: 2% per notch, up raises.
+    function wheel(delta: length) -> EventResult {
+        if root.editing || delta == 0px { return reject; }
+        ControlsData.set-value(root.tile.id, clamp(root.target + (delta > 0px ? 2 : -2), 0, 100));
+        return accept;
+    }
+    // Outline of the filled part of a rounded tile, from the bottom up to `level` (0..100).
+    // The software renderer clips square, so the fill traces the tile's rounded corners itself.
+    pure function pt(across: bool, span: float, x: float, y: float) -> string {
+        // Across: rotate the bottom-up frame a quarter turn so the fill grows from the left.
+        return across ? (span - y) + " " + x : x + " " + y;
+    }
+    pure function fill-path(across: bool, bw: float, bh: float, level: float) -> string {
+        let w = across ? bh : bw;
+        let h = across ? bw : bh;
+        let r = min(across ? 17 : 24, w / 2, h / 2);
+        let t = h * (1 - level / 100);
+        if level <= 0 { return "M 0 0"; }
+        // Horizontal inset of the tile edge at height y (inside a corner arc).
+        let top-inset = t < r ? r - sqrt(max(0, r * r - (r - t) * (r - t))) : t > h - r ? r - sqrt(max(0, r * r - (t - (h - r)) * (t - (h - r)))) : 0;
+        if t >= h - r {
+            return "M " + root.pt(across, h, top-inset, t) + " L " + root.pt(across, h, w - top-inset, t)
+                + " A " + r + " " + r + " 0 0 1 " + root.pt(across, h, w - r, h) + " L " + root.pt(across, h, r, h)
+                + " A " + r + " " + r + " 0 0 1 " + root.pt(across, h, top-inset, t) + " Z";
+        }
+        let right-top = t < r ? " A " + r + " " + r + " 0 0 1 " + root.pt(across, h, w, r) : "";
+        let left-top = t < r ? " L " + root.pt(across, h, 0, r) + " A " + r + " " + r + " 0 0 1 " + root.pt(across, h, top-inset, t) : " L " + root.pt(across, h, 0, t);
+        return "M " + root.pt(across, h, top-inset, t) + " L " + root.pt(across, h, w - top-inset, t) + right-top
+            + " L " + root.pt(across, h, w, h - r) + " A " + r + " " + r + " 0 0 1 " + root.pt(across, h, w - r, h)
+            + " L " + root.pt(across, h, r, h) + " A " + r + " " + r + " 0 0 1 " + root.pt(across, h, 0, h - r) + left-top + " Z";
+    }
+    // 1x1: icon and percent only; tap mutes the volume.
+    if root.tile.w == 1 && root.tile.h == 1 : Rectangle {
+        CtlIcon { x: (parent.width - 22px) / 2; y: parent.height / 2 - 20px; width: 22px; height: 22px; name: root.glyph; colorize: Theme.ink; }
+        Text { y: parent.height / 2 + 6px; width: parent.width; text: round(root.shown) + "%"; color: Theme.ink-2;
+            font-family: Theme.num; font-size: 11px; horizontal-alignment: center; }
+        TouchArea { enabled: !root.editing; clicked => { if root.tile.id == "vol" { ControlsData.toggle-mute(); } } scroll-event(event) => { return root.wheel(event.delta-y); } }
+    }
+    if root.vertical : Rectangle {
+        Path { width: parent.width; height: parent.height; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+            fill: Theme.ctl-on; commands: root.fill-path(false, self.width / 1px, self.height / 1px, root.shown); }
+        CtlIcon { x: (parent.width - 22px) / 2; y: parent.height - 38px; width: 22px; height: 22px; name: root.glyph;
+            colorize: parent.height * root.shown / 100 > 27px ? Theme.ctl-on-ink : Theme.ink; }
+        TouchArea { enabled: !root.editing; scroll-event(event) => { return root.wheel(event.delta-y); }
+            pointer-event(event) => { if event.kind == up { root.held = false; } if event.kind == down { root.held = true; ControlsData.set-value(root.tile.id, clamp(100 * (1 - self.mouse-y / self.height), 0, 100)); } }
+            moved => { if self.pressed { ControlsData.set-value(root.tile.id, clamp(100 * (1 - self.mouse-y / self.height), 0, 100)); } } }
+    }
+    if !root.vertical && !(root.tile.w == 1 && root.tile.h == 1) : Rectangle {
+        TouchArea { enabled: !root.editing; scroll-event(event) => { return root.wheel(event.delta-y); } }
+        private property <length> bar-y: root.tile.h == 2 ? parent.height - 50px : (parent.height - 34px) / 2;
+        if root.tile.h == 2 : Text { x: 16px; y: 14px; text: root.tile.name; color: Theme.ink; font-family: Theme.semibold; font-size: 13px; }
+        if root.tile.h == 2 : Text { x: parent.width - 70px; y: 14px; width: 54px; text: round(root.shown) + "%"; color: Theme.ink-2;
+            font-family: Theme.num; font-size: 12px; horizontal-alignment: right; }
+        bar := Rectangle { x: 12px; y: parent.bar-y; width: parent.width - 24px; height: 34px; border-radius: 17px; background: Theme.track; clip: true;
+            Path { width: parent.width; height: parent.height; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+                fill: Theme.ctl-on; commands: root.fill-path(true, self.width / 1px, self.height / 1px, root.shown); }
+            CtlIcon { x: 9px; y: 8px; width: 18px; height: 18px; name: root.glyph;
+                colorize: parent.width * root.shown / 100 > 18px ? Theme.ctl-on-ink : Theme.ink; }
+            TouchArea { enabled: !root.editing; scroll-event(event) => { return root.wheel(event.delta-y); }
+                pointer-event(event) => { if event.kind == up { root.held = false; } if event.kind == down { root.held = true; ControlsData.set-value(root.tile.id, clamp(100 * self.mouse-x / self.width, 0, 100)); } }
+                moved => { if self.pressed { ControlsData.set-value(root.tile.id, clamp(100 * self.mouse-x / self.width, 0, 100)); } } }
+        }
+    }
+    accessible-role: slider; accessible-label: root.tile.name; accessible-value: round(root.shown) + "%";
+    accessible-value-minimum: 0; accessible-value-maximum: 100; accessible-value-step: 2;
+    accessible-action-increment => { ControlsData.set-value(root.tile.id, min(100, root.target + 2)); }
+    accessible-action-decrement => { ControlsData.set-value(root.tile.id, max(0, root.target - 2)); }
+}
+
+component OutputTile inherits Rectangle {
+    in property <ControlTile> tile;
+    border-radius: tile.w == 1 ? self.height / 2 : 24px; background: Theme.ctl-tile;
+    CtlIcon { x: root.tile.w == 1 ? (parent.width - 22px) / 2 : 18px; y: (parent.height - 22px) / 2; width: 22px; height: 22px; name: "airplay"; colorize: Theme.ink; }
+    if root.tile.w > 1 : Text { x: 50px; y: parent.height / 2 - 16px; width: parent.width - 66px; height: 16px; text: root.tile.name;
+        color: Theme.ink-2; font-size: 11px; overflow: elide; vertical-alignment: center; }
+    if root.tile.w > 1 : Text { x: 50px; y: parent.height / 2; width: parent.width - 66px; height: 18px; text: ControlsData.output-name;
+        color: Theme.ink; font-family: Theme.semibold; font-size: 12px; overflow: elide; vertical-alignment: center; }
+}
+
+component BatteryTile inherits Rectangle {
+    in property <ControlTile> tile;
+    private property <int> per-row: tile.w == 4 ? 4 : 2;
+    private property <int> limit: tile.w == 2 && tile.h == 1 ? 2 : 4;
+    private property <length> lane: self.width / self.per-row;
+    private property <length> line: self.height / (tile.h == 2 ? 2 : 1);
+    border-radius: 24px; background: Theme.ctl-tile;
+    for device[index] in ControlsData.devices : Rectangle {
+        visible: index < root.limit;
+        x: mod(index, root.per-row) * root.lane; y: floor(index / root.per-row) * root.line;
+        width: root.lane; height: root.line;
+        Rectangle { x: (parent.width - 44px) / 2; y: (parent.height - 44px) / 2; width: 44px; height: 44px;
+            Arc { width: 44px; height: 44px; radius: 13; stroke: 1.8; percent: max(0, device.percent);
+                track: Theme.track; ink: device.percent < 0 ? transparent : device.percent <= 20 ? Theme.notch-bad : Theme.ok; }
+            CtlIcon { x: 13px; y: 13px; width: 18px; height: 18px; name: device.icon; colorize: Theme.ink; }
+        }
+        accessible-role: text;
+        accessible-label: device.name + ": " + (device.percent < 0 ? "battery unknown" : device.percent + "%" + (device.charging ? ", charging" : ""));
+    }
+}
+
+component LaunchTile inherits Rectangle {
+    in property <ControlTile> tile;
+    border-radius: 24px; background: Theme.ctl-tile;
+    CtlIcon { x: 18px; y: (parent.height - 20px) / 2; width: 20px; height: 20px; name: "grid"; colorize: Theme.ink-2; }
+    Text { x: 50px; width: parent.width - 66px; height: parent.height; text: "Quick launch apps come in a later build";
+        color: Theme.ink-3; font-size: 11px; wrap: word-wrap; vertical-alignment: center; }
+}
+
+component MenuItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> current;
+    callback chosen();
+    height: 30px; border-radius: 8px; background: touch.has-hover ? Theme.row-hover : transparent;
+    if root.icon != "" : CtlIcon { x: 8px; y: 7px; width: 16px; height: 16px; name: root.icon; colorize: root.current ? Theme.info : Theme.ink; }
+    Text { x: root.icon != "" ? 32px : 8px; width: parent.width - 40px; height: parent.height; text: root.label;
+        color: root.current ? Theme.info : Theme.ink; font-size: 12px; vertical-alignment: center; overflow: elide; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.chosen(); } }
+    accessible-role: button; accessible-label: root.label; accessible-action-default => { root.chosen(); }
+}
+
+export component ControlsPane inherits Rectangle {
+    out property <length> gap: 14px;
+    out property <length> unit: max(24px, (self.width - 7 * self.gap) / 8);
+    out property <length> step: self.unit + self.gap;
+    out property <length> grid-height: max(1, ControlsData.rows) * self.step - self.gap;
+    out property <length> content-height: max(self.grid-height, ControlsData.gallery && ControlsData.editing ? 174px : 0px) + 48px;
+    private property <int> menu-slot: -1;
+    private property <length> menu-x;
+    private property <length> menu-y;
+    private property <string> dragging;
+    private property <string> resizing;
+    private property <bool> resize-moved;
+    private property <int> ghost-col;
+    private property <int> ghost-row;
+    private property <int> ghost-w: 1;
+    private property <int> ghost-h: 1;
+    function track(tile: ControlTile) { root.ghost-col = tile.col; root.ghost-row = tile.row; root.ghost-w = tile.w; root.ghost-h = tile.h; }
+    // Ghost of the cell a dragged or resized tile will land in.
+    if root.dragging != "" || root.resizing != "" : Rectangle {
+        x: root.ghost-col * root.step; y: root.ghost-row * root.step;
+        width: root.ghost-w * root.step - root.gap; height: root.ghost-h * root.step - root.gap;
+        border-radius: 24px; background: Theme.row-hover; border-width: 1.5px; border-color: Theme.ink-3;
+        animate x, y, width, height { duration: Theme.reduced ? 0ms : 380ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+    }
+    for tile in ControlsData.tiles : cell := Rectangle {
+        private property <length> dx;
+        private property <length> dy;
+        private property <length> start-x;
+        private property <length> start-y;
+        private property <bool> lifted: root.dragging == tile.id;
+        private property <length> press-x;
+        private property <length> press-y;
+        private property <length> start-w;
+        private property <length> start-h;
+        private property <bool> active: root.dragging == tile.id || root.resizing == tile.id;
+        changed active => { if self.active { root.track(tile); } }
+        private property <ControlTile> mirror: tile;
+        changed mirror => { if self.active { root.track(tile); } }
+        visible: tile.shown;
+        // A dragged tile follows the pointer; the rest take their live preview cells.
+        x: self.lifted ? self.start-x + self.dx : tile.col * root.step;
+        y: self.lifted ? self.start-y + self.dy : tile.row * root.step;
+        width: tile.w * root.step - root.gap;
+        height: tile.h * root.step - root.gap;
+        z: self.active ? 10 : 0;
+        opacity: self.lifted ? 0.92 : 1;
+        animate x, y { duration: Theme.reduced || self.lifted ? 0ms : 380ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+        animate width, height { duration: Theme.reduced ? 0ms : 380ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+        body := Spring {
+            width: parent.width; height: parent.height;
+            pressed: tap.pressed && !ControlsData.editing && tile.toggle;
+            if tile.toggle : ToggleTile { width: parent.width; height: parent.height; tile: tile; editing: ControlsData.editing; }
+            if tile.id == "conn" && !ControlsData.editing : ConnTile { width: parent.width; height: parent.height; tile: tile; editing: false; }
+            if tile.id == "bri" || tile.id == "vol" : SliderTile { width: parent.width; height: parent.height; tile: tile; editing: ControlsData.editing; }
+            if tile.id == "output" : OutputTile { width: parent.width; height: parent.height; tile: tile; }
+            if tile.id == "batt" : BatteryTile { width: parent.width; height: parent.height; tile: tile; }
+            if tile.id == "launch" : LaunchTile { width: parent.width; height: parent.height; tile: tile; }
+        }
+        // Toggle tiles act on tap; in edit mode the whole tile drags to a new cell.
+        tap := TouchArea {
+            enabled: ControlsData.editing || tile.toggle;
+            mouse-cursor: ControlsData.editing ? move : pointer;
+            pointer-event(event) => {
+                if !ControlsData.editing { return; }
+                if event.kind == down && event.button == left {
+                    cell.start-x = tile.col * root.step; cell.start-y = tile.row * root.step;
+                    cell.dx = 0; cell.dy = 0;
+                    root.dragging = tile.id; root.menu-slot = -1;
+                }
+                if event.kind == up && root.dragging == tile.id {
+                    if abs(cell.dx) + abs(cell.dy) > 6px { ControlsData.commit-preview(); } else { ControlsData.end-preview(); }
+                    root.dragging = "";
+                    cell.dx = 0; cell.dy = 0;
+                }
+            }
+            moved => {
+                if ControlsData.editing && root.dragging == tile.id {
+                    cell.dx += self.mouse-x - self.pressed-x;
+                    cell.dy += self.mouse-y - self.pressed-y;
+                    if abs(cell.dx) + abs(cell.dy) > 6px {
+                        ControlsData.place(tile.id, clamp(round((cell.start-x + cell.dx) / root.step), 0, 8 - tile.w),
+                            max(0, round((cell.start-y + cell.dy) / root.step)));
+                    }
+                }
+            }
+            clicked => { if !ControlsData.editing { ControlsData.toggle(tile.id); } }
+        }
+        // Conn slots stay clickable in edit mode (they choose what the slot shows).
+        if tile.id == "conn" && ControlsData.editing : Rectangle { width: parent.width; height: parent.height;
+            ConnTile { width: parent.width; height: parent.height; tile: tile; editing: true; background: transparent;
+                pick-slot(index, x, y) => { root.menu-slot = index; root.menu-x = tile.col * root.step + x; root.menu-y = tile.row * root.step + y + 6px; } }
+        }
+        if ControlsData.editing : Rectangle {
+            // Remove badge, top left.
+            Rectangle { x: -6px; y: -6px; width: 24px; height: 24px; border-radius: 12px; background: Theme.ink-3; border-width: 2px; border-color: Theme.notch-bg;
+                Rectangle { x: 7px; y: 11px; width: 10px; height: 2px; border-radius: 1px; background: Theme.notch-bg; }
+                TouchArea { mouse-cursor: pointer; clicked => { ControlsData.remove(tile.id); } }
+                accessible-role: button; accessible-label: "Remove " + tile.name;
+                accessible-action-default => { ControlsData.remove(tile.id); }
+            }
+            // Resize grabber, bottom right: tap for the next size, drag to snap to the nearest.
+            Rectangle { x: parent.width - 20px; y: parent.height - 20px; width: 24px; height: 24px; border-radius: 12px; background: Theme.ctl-on; border-width: 2px; border-color: Theme.notch-bg;
+                Path { x: 7px; y: 7px; width: 10px; height: 10px; viewbox-width: 10; viewbox-height: 10; stroke: Theme.ctl-on-ink; stroke-width: 1.6px;
+                    MoveTo { x: 9; y: 3; } LineTo { x: 9; y: 9; } LineTo { x: 3; y: 9; } }
+                grab := TouchArea { mouse-cursor: nwse-resize;
+                    // Absolute pointer math: the grabber itself moves as the tile snaps to new sizes.
+                    pointer-event(event) => {
+                        if event.kind == down && event.button == left {
+                            cell.press-x = self.absolute-position.x + self.mouse-x; cell.press-y = self.absolute-position.y + self.mouse-y;
+                            cell.start-w = cell.width; cell.start-h = cell.height;
+                            root.resize-moved = false;
+                            root.resizing = tile.id; root.menu-slot = -1;
+                        }
+                        if event.kind == up && root.resizing == tile.id {
+                            root.resizing = "";
+                            if root.resize-moved { ControlsData.commit-preview(); } else { ControlsData.end-preview(); ControlsData.cycle(tile.id); }
+                            root.resize-moved = false;
+                        }
+                    }
+                    moved => {
+                        if root.resizing == tile.id {
+                            let ax = self.absolute-position.x + self.mouse-x - cell.press-x;
+                            let ay = self.absolute-position.y + self.mouse-y - cell.press-y;
+                            if abs(ax) + abs(ay) > 6px { root.resize-moved = true; }
+                            if root.resize-moved {
+                                ControlsData.resize(tile.id, (cell.start-w + ax + root.gap) / root.step, (cell.start-h + ay + root.gap) / root.step);
+                            }
+                        }
+                    }
+                }
+                accessible-role: button; accessible-label: "Resize " + tile.name;
+                accessible-action-default => { ControlsData.cycle(tile.id); }
+            }
+        }
+        accessible-role: button;
+        accessible-label: tile.name;
+        accessible-checkable: tile.toggle && tile.id != "project" && tile.id != "settings";
+        accessible-checked: tile.on;
+        accessible-action-default => { if tile.toggle { ControlsData.toggle(tile.id); } }
+    }
+    // Footer: edit actions.
+    Rectangle { y: root.grid-height + 14px; height: 28px; width: root.width;
+        HorizontalLayout { alignment: end; spacing: 8px;
+            for label[index] in ControlsData.editing ? ["Add tiles", "Reset", "Done"] : ["Edit"] : Rectangle {
+                private property <bool> primary: label == "Done";
+                width: text.preferred-width + 24px; height: 28px; border-radius: 14px;
+                background: self.primary ? Theme.ctl-on : touch.has-hover ? Theme.row-hover : Theme.row;
+                text := Text { width: parent.width; height: parent.height; text: label; horizontal-alignment: center; vertical-alignment: center;
+                    color: parent.primary ? Theme.ctl-on-ink : Theme.ink; font-size: 12px; font-family: parent.primary ? Theme.semibold : Theme.font; }
+                touch := TouchArea { mouse-cursor: pointer; clicked => { root.footer(label); } }
+                accessible-role: button; accessible-label: label; accessible-action-default => { root.footer(label); }
+            }
+        }
+    }
+    function footer(label: string) {
+        root.menu-slot = -1;
+        if label == "Edit" { ControlsData.editing = true; }
+        else if label == "Done" { ControlsData.editing = false; ControlsData.gallery = false; ControlsData.done-editing(); }
+        else if label == "Reset" { ControlsData.reset(); }
+        else { ControlsData.gallery = !ControlsData.gallery; }
+    }
+    // Slot menu: what a Connectivity slot shows.
+    if root.menu-slot >= 0 && ControlsData.editing : Rectangle {
+        private property <bool> can-wide: ControlsData.slots[root.menu-slot].can-wide && ControlsData.slots[root.menu-slot].key != "";
+        x: clamp(root.menu-x, 0px, root.width - self.width); y: root.menu-y; z: 20;
+        width: 190px; height: menu-list.preferred-height + 12px; border-radius: 14px; background: Theme.card-3;
+        menu-list := VerticalLayout { x: 6px; y: 6px; width: parent.width - 12px; spacing: 0px;
+            if parent.can-wide : MenuItem { label: ControlsData.slots[root.menu-slot].wide ? "Make small (1 circle)" : "Make wide (2 circles)";
+                chosen => { ControlsData.flip-wide(root.menu-slot); root.menu-slot = -1; } }
+            for choice in ControlsData.slot-choices : MenuItem { label: choice.name; icon: choice.key;
+                current: ControlsData.slots[root.menu-slot].key == choice.key;
+                chosen => { ControlsData.set-slot(root.menu-slot, choice.key); root.menu-slot = -1; } }
+            MenuItem { label: "Empty"; chosen => { ControlsData.set-slot(root.menu-slot, ""); root.menu-slot = -1; } }
+        }
+    }
+    // Tile gallery: add tiles that are not on the grid.
+    if ControlsData.gallery && ControlsData.editing : Rectangle {
+        x: 0px; y: max(0px, root.grid-height - self.height); z: 30; width: root.width; height: 40px + ceil(ControlsData.tiles.length / 4) * 42px + 4px;
+        border-radius: 18px; background: Theme.card-3;
+        Text { x: 12px; y: 12px; text: "Add tiles"; color: Theme.ink; font-family: Theme.semibold; font-size: 13px; }
+        for tile[index] in ControlsData.tiles : Rectangle {
+            private property <length> lane: (root.width - 24px - 3 * 8px) / 4;
+            x: 12px + mod(index, 4) * (self.lane + 8px); y: 40px + floor(index / 4) * 42px;
+            width: self.lane; height: 34px; border-radius: 17px;
+            background: tile.shown ? transparent : chip.has-hover ? Theme.row-hover : Theme.row;
+            opacity: tile.shown ? 0.4 : 1;
+            CtlIcon { x: 10px; y: 8px; width: 18px; height: 18px; name: tile.icon; colorize: Theme.ink; }
+            Text { x: 34px; width: parent.width - 40px; height: parent.height; text: tile.name; color: Theme.ink; font-size: 12px;
+                overflow: elide; vertical-alignment: center; }
+            chip := TouchArea { enabled: !tile.shown; mouse-cursor: pointer; clicked => { ControlsData.add(tile.id); } }
+            accessible-role: button; accessible-label: (tile.shown ? "Already added: " : "Add ") + tile.name;
+            accessible-enabled: !tile.shown; accessible-action-default => { ControlsData.add(tile.id); }
+        }
+    }
+}

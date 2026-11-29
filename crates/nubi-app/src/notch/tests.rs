@@ -1257,14 +1257,14 @@ fn tabs_and_toolbar_deliver_the_first_click() {
                 selected_widths[tab as usize] = width;
             }
             let unselected =
-                |tab: usize| lefts[tab + 1] - lefts[tab] - 6.;
+                |tab: usize| lefts[tab + 1] - lefts[tab] - if side { 4. } else { 6. };
             let icon_x = |tab: i32, current: i32| {
                 let extra = if current < tab {
                     selected_widths[current as usize] - unselected(current as usize)
                 } else {
                     0.
                 };
-                lefts[tab as usize] + extra + 18.
+                lefts[tab as usize] + extra + 15.
             };
             ui.set_tab(1);
             slint::platform::update_timers_and_animations();
@@ -1639,7 +1639,8 @@ fn live_notch_decisions_folding_edges_and_physical_renders() {
     window.dispatch_event(WindowEvent::KeyPressed {
         text: slint::platform::Key::RightArrow.into(),
     });
-    assert_eq!(ui.get_tab(), 1);
+    // Controls is first in the strip, so Right from it lands on Waiting.
+    assert_eq!(ui.get_tab(), 0);
     window.dispatch_event(WindowEvent::KeyPressed {
         text: slint::platform::Key::End.into(),
     });

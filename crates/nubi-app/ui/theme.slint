@@ -23,6 +23,12 @@ export global Theme {
     out property <color> warn: high-contrast ? contrast-fg : dark ? #ffb340 : #a96900;
     out property <color> info: high-contrast ? contrast-fg : dark ? #0a84ff : #0071dd;
     out property <color> notch-bad: high-contrast ? contrast-fg : dark ? #ff6961 : #bc4945;
+    // Controls tab (docs/mockups/controls-tab.html): tile surface, pressed tile, "on" fill and its glyph.
+    out property <color> ctl-tile: high-contrast ? contrast-bg : dark ? #ffffff1c : #1d1b171c;
+    out property <color> ctl-tile-press: high-contrast ? contrast-bg : dark ? #ffffff2b : #1d1b172b;
+    out property <color> ctl-on: high-contrast ? contrast-fg : dark ? #ffffff : #1d1b17;
+    out property <color> ctl-on-ink: high-contrast ? contrast-bg : dark ? #1c1c1e : #fdfcfa;
+    out property <color> ctl-violet: high-contrast ? contrast-fg : #9b7bf3;
     out property <color> notch-accent-color: high-contrast ? contrast-accent : notch-accent == "terracotta" ? #d97757 : notch-accent == "blue" ? #5b8def : notch-accent == "green" ? #3fb37a : notch-accent == "violet" ? #9b7bf3 : notch-accent == "black" ? (dark ? #f3efe7 : #1d1b17) : #f5c842;
     out property <color> notch-action: high-contrast ? contrast-accent : notch-accent == "yellow" ? ink : dark ? notch-accent-color : notch-accent-color.mix(#000, 0.28);
     out property <color> notch-action-ink: high-contrast ? contrast-accent-ink : notch-accent == "yellow" ? (dark ? #000 : #fff) : notch-accent == "black" && dark ? #1d1b17 : #fff;

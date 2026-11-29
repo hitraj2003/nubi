@@ -177,12 +177,12 @@ pub fn focus_session_named(
     let titled = || {
         let folder = folder?.trim();
         (!folder.is_empty()).then_some(())?;
-        titled_host(pids, &list, folder, |hwnd| window_title(hwnd))
+        titled_host(pids, &list, folder, window_title)
     };
     let named = || {
         let name = name?.trim();
         (name.chars().count() >= 3).then_some(())?;
-        named_terminal(&list, name, |hwnd| window_title(hwnd), |pid| {
+        named_terminal(&list, name, window_title, |pid| {
             process_image(pid).is_some_and(|image| terminal_host(&image))
         })
     };
