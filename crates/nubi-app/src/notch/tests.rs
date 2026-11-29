@@ -315,7 +315,7 @@ fn inline_notifications_fit_every_edge_and_keep_requests_actionable() {
             ui.set_tab(tab);
             let (view, shape) = notch.borrow_mut().view(&ui);
             assert_eq!(view, 3);
-            assert!(ui.get_banner_space() > 0.);
+            // The open panel never repeats the alert as a banner.
             draw(&mut motion, (view, shape));
             capture(&window, &ui, &format!("inline-open-{tab}-{name}"), 1., side);
         }
@@ -334,7 +334,7 @@ fn inline_notifications_fit_every_edge_and_keep_requests_actionable() {
         ui.window().take_snapshot().unwrap();
         let (view, shape) = notch.borrow_mut().view(&ui);
         assert_eq!(view, 3);
-        assert!(ui.get_open_height() > ui.get_banner_space() + 200.);
+        assert!(ui.get_open_height() > 200.);
         draw(&mut motion, (view, shape));
         capture(&window, &ui, &format!("inline-question-{name}"), 1., side);
         ui.global::<NotchData>().invoke_choose(id.to_string().into(), 0);

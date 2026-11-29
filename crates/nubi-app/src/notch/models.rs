@@ -581,29 +581,17 @@ impl Notch {
         };
         let available =
             f64::from(ui.window().size().height) / f64::from(ui.window().scale_factor());
-        let banner_space = if mode == 3 {
-            f64::from(ui.get_banner_space())
-        } else {
-            0.
-        };
         let open_limit = (available - 48.)
             .max(100.)
             .min(if side { 812. } else { 676. });
-        let open_height = (68. + banner_space + pane.min(max)).min(open_limit);
+        let open_height = (68. + pane.min(max)).min(open_limit);
         let open_height = if ui.get_menu_key().is_empty() {
             open_height
         } else {
             open_height.max(240.).min(open_limit)
         };
-        // Controls edit mode: the notch never shrinks until Done, so tiles do not jump under the pointer.
-        let open_height = if ui.get_tab() == 4 && ui.global::<crate::ControlsData>().get_editing() {
-            let held = open_height.max(self.edit_height.unwrap_or(0.)).min(open_limit);
-            self.edit_height = Some(held);
-            held
-        } else {
-            self.edit_height = None;
-            open_height
-        };
+        // Controls edit mode follows the grid too: adding or removing tiles grows or shrinks the notch.
+
         ui.set_open_height(open_height as f32);
         // Match DOM offsetWidth: measure the laid-out content, then round logical pixels.
         let compact_width = f64::from(ui.get_compact_width());

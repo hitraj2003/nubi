@@ -1,13 +1,17 @@
-//! Controls notch tab (Phase 3). Stage A: grid, edit mode and sample tile state.
-//! Windows access comes in later stages (see docs/plans/2026-11-29-controls-native.md).
-pub(crate) mod layout;
+//! Controls notch tab (Phase 3). Stage A: grid and edit mode. Stage B: real volume, mute,
+//! sound output name, brightness, laptop battery and Energy saver state (`sys`).
+//! Toggles stay sample state until stage D (see docs/plans/2026-11-29-controls-native.md).
+mod actions;
+mod layout;
+mod sys;
 
-use crate::{ControlChoice, ControlDevice, ControlSlot, ControlTile, ControlsData, NotchWindow};
-use layout::{Layout, CATALOG, CONN_KEYS};
+use crate::{ControlDevice, ControlTile, ControlsData, NotchWindow};
+use layout::{Layout, CATALOG};
 use slint::{ComponentHandle, Model, VecModel};
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
-/// Sample on/off and slider state until the Windows back ends land (stages B and D).
+/// On/off and slider state. Sliders and Energy saver follow `sys`; the toggles stay sample
+/// state until stage D.
 struct Sample {
     on: BTreeMap<&'static str, bool>,
     values: BTreeMap<&'static str, f32>,
@@ -16,7 +20,7 @@ struct Sample {
 
 impl Default for Sample {
     fn default() -> Self {
-        let on = [("wifi", true), ("bt", true), ("air", false), ("hot", false), ("share", false), ("focus", false), ("night", true), ("saver", false)];
+        let on = [("wifi", true), ("bt", true), ("air", false), ("hot", false), ("share", false), ("focus", false), ("night", true), ("saver", false), ("dark", true), ("rotate", false), ("filter", false), ("micmute", false), ("mono", false), ("awake", false)];
         Self {
             on: on.into_iter().collect(),
             values: [("bri", 70.), ("vol", 46.)].into_iter().collect(),
@@ -32,6 +36,16 @@ impl Sample {
             "wifi" if on => "Connected".into(),
             "project" => "PC screen only".into(),
             "settings" => "Open Windows Settings".into(),
+            "lock" => "Lock this PC".into(),
+            "sleep" => "Put PC to sleep".into(),
+            "shot" => "Snip the screen".into(),
+            "record" => "Record the screen".into(),
+            "camera" | "calc" => "Open".into(),
+            "timer" => "Clock app".into(),
+            "clip" => "History".into(),
+            "emoji" => "Pick emoji".into(),
+            "captions" => "Start or stop".into(),
+            "micmute" if on => "Muted".into(),
             "focus" if on => "Do not disturb".into(),
             _ if on => "On".into(),
             _ => "Off".into(),
@@ -45,30 +59,27 @@ pub struct Controls {
     preview: Option<Layout>,
     sample: Sample,
     tiles: Rc<VecModel<ControlTile>>,
-    slots: Rc<VecModel<ControlSlot>>,
+    /// Last state read from Windows, and the channel for changes the user makes.
+    system: sys::State,
+    commands: std::sync::mpsc::Sender<sys::Command>,
+    poll: Option<slint::Timer>,
 }
 
 impl Controls {
     pub fn connect(ui: &NotchWindow) -> Rc<RefCell<Self>> {
+        let sys::Sys { commands, states } = sys::start();
         let this = Rc::new(RefCell::new(Self {
             layout: layout::load(),
             preview: None,
             sample: Sample::default(),
             tiles: Rc::new(VecModel::default()),
-            slots: Rc::new(VecModel::default()),
+            system: sys::State::default(),
+            commands,
+            poll: None,
         }));
         let data = ui.global::<ControlsData>();
         data.set_tiles(this.borrow().tiles.clone().into());
-        data.set_slots(this.borrow().slots.clone().into());
-        let choices: Vec<ControlChoice> = CONN_KEYS.iter().map(|&(key, name)| ControlChoice { key: key.into(), name: name.into() }).collect();
-        data.set_slot_choices(Rc::new(VecModel::from(choices)).into());
-        let devices = [("head", "Headphones", 64, false), ("mouse", "Mouse", 12, false), ("keys", "Keyboard", 88, true), ("pad", "Controller", -1, false)];
-        let devices: Vec<ControlDevice> = devices
-            .iter()
-            .map(|&(icon, name, percent, charging)| ControlDevice { icon: icon.into(), name: name.into(), percent, charging })
-            .collect();
-        data.set_devices(Rc::new(VecModel::from(devices)).into());
-        data.set_output_name("Speakers".into());
+        data.set_devices(Rc::new(VecModel::<ControlDevice>::default()).into());
 
         // Each callback edits state, saves the layout when it changed, then refreshes the models.
         macro_rules! on {
@@ -79,7 +90,9 @@ impl Controls {
                     if let Some(ui) = weak.upgrade() {
                         let mut guard = owner.borrow_mut();
                         let $this = &mut *guard;
-                        let save: bool = $body;
+                        // A closure, so a callback body can `return` early.
+                        #[allow(clippy::redundant_closure_call)]
+                        let save: bool = (|| -> bool { $body })();
                         if save {
                             if let Err(error) = layout::save(&$this.layout) {
                                 eprintln!("[nubi] controls layout not saved: {error}");
@@ -91,19 +104,27 @@ impl Controls {
             }};
         }
         on!(on_toggle, |this, id: slint::SharedString| {
-            if let Some(on) = this.sample.on.get_mut(id.as_str()) {
-                *on = !*on;
+            if actions::is_action(&id) {
+                if !actions::run(&id) {
+                    eprintln!("[nubi] control {id} did not run");
+                }
+                return false;
             }
-            false
-        });
-        on!(on_toggle_slot, |this, index: i32| {
-            let key = usize::try_from(index).ok().and_then(|index| this.layout.slots.get(index)).cloned().unwrap_or_default();
-            if let Some(on) = this.sample.on.get_mut(key.as_str()) {
-                *on = !*on;
-                // Airplane mode turns the radios off, as Windows does.
-                if key == "air" && *on {
-                    for radio in ["wifi", "bt"] {
-                        this.sample.on.insert(radio, false);
+            if id == "awake" {
+                let on = !this.sample.on["awake"];
+                this.sample.on.insert("awake", on);
+                actions::keep_awake(on);
+                return false;
+            }
+            // Energy saver shows the real state; switching it comes with the other toggles (stage D).
+            if id != "saver" {
+                if let Some(on) = this.sample.on.get_mut(id.as_str()) {
+                    *on = !*on;
+                    // Airplane mode turns the radios off, as Windows does.
+                    if id == "air" && *on {
+                        for radio in ["wifi", "bt"] {
+                            this.sample.on.insert(radio, false);
+                        }
                     }
                 }
             }
@@ -111,13 +132,20 @@ impl Controls {
         });
         on!(on_toggle_mute, |this| {
             this.sample.muted = !this.sample.muted;
+            let _ = this.commands.send(sys::Command::Mute(this.sample.muted));
             false
         });
         on!(on_set_value, |this, id: slint::SharedString, value: f32| {
             if let Some(slot) = this.sample.values.get_mut(id.as_str()) {
                 *slot = value.clamp(0., 100.);
                 if id == "vol" {
-                    this.sample.muted = false;
+                    let _ = this.commands.send(sys::Command::Volume(*slot));
+                    if this.sample.muted {
+                        this.sample.muted = false;
+                        let _ = this.commands.send(sys::Command::Mute(false));
+                    }
+                } else if id == "bri" {
+                    let _ = this.commands.send(sys::Command::Brightness(*slot));
                 }
             }
             false
@@ -171,26 +199,48 @@ impl Controls {
             this.layout = Layout::default();
             true
         });
-        on!(on_set_slot, |this, index: i32, key: slint::SharedString| {
-            if let Some(slot) = usize::try_from(index).ok().and_then(|index| this.layout.slots.get_mut(index)) {
-                *slot = key.into();
-            }
-            true
-        });
-        on!(on_flip_wide, |this, index: i32| {
-            if let Ok(index) = usize::try_from(index) {
-                if index < 4 && this.layout.can_wide(index) {
-                    this.layout.wide[index] = !this.layout.wide[index];
-                }
-            }
-            true
-        });
         on!(on_done_editing, |this| {
             let _ = this;
             false
         });
+        // Apply what the worker reads from Windows (it sends only changes).
+        let timer = slint::Timer::default();
+        let owner = this.clone();
+        let weak = ui.as_weak();
+        timer.start(slint::TimerMode::Repeated, std::time::Duration::from_millis(100), move || {
+            let Some(latest) = states.try_iter().last() else { return };
+            if let (Some(ui), Ok(mut this)) = (weak.upgrade(), owner.try_borrow_mut()) {
+                this.apply(latest);
+                this.update(&ui);
+            }
+        });
+        this.borrow_mut().poll = Some(timer);
         this.borrow().update(ui);
         this
+    }
+
+    fn apply(&mut self, state: sys::State) {
+        if let Some(volume) = state.volume {
+            self.sample.values.insert("vol", volume);
+        }
+        if let Some(level) = state.brightness {
+            self.sample.values.insert("bri", level);
+        }
+        self.sample.muted = state.muted;
+        self.sample.on.insert("saver", state.saver);
+        self.system = state;
+    }
+
+    /// Second line of a tile. Sliders use it only to say they cannot be changed.
+    fn sub(&self, id: &str) -> String {
+        match id {
+            "bri" if self.system.brightness.is_none() => "Not adjustable".into(),
+            "vol" if self.system.volume.is_none() => "No output".into(),
+            "bri" | "vol" => String::new(),
+            "wifi" if self.sample.on["wifi"] => self.system.network.clone().unwrap_or_else(|| "Not connected".into()),
+            "bt" if self.sample.on["bt"] => self.system.bluetooth.clone().unwrap_or_else(|| "On".into()),
+            _ => self.sample.sub(id),
+        }
     }
 
     fn update(&self, ui: &NotchWindow) {
@@ -208,7 +258,7 @@ impl Controls {
                 shown: cell.is_some(),
                 toggle: tile.toggle,
                 on: self.sample.on.get(tile.id).copied().unwrap_or(false),
-                sub: self.sample.sub(tile.id).into(),
+                sub: self.sub(tile.id).into(),
                 // A removed tile keeps its last cell so it does not fly in from the corner when re-added.
                 col: cell.map_or_else(|| previous.as_ref().map_or(0, |row| row.col), |cell| i32::from(cell.col)),
                 row: cell.map_or_else(|| previous.as_ref().map_or(0, |row| row.row), |cell| i32::from(cell.row)),
@@ -224,25 +274,20 @@ impl Controls {
                 }
             }
         }
-        for (index, key) in self.layout.slots.iter().enumerate() {
-            let row = ControlSlot {
-                key: key.as_str().into(),
-                name: CONN_KEYS.iter().find(|(k, _)| k == key).map_or("", |(_, name)| name).into(),
-                on: self.sample.on.get(key.as_str()).copied().unwrap_or(false),
-                wide: self.layout.wide[index],
-                can_wide: self.layout.can_wide(index),
-                sub: self.sample.sub(key).into(),
-            };
-            if self.slots.row_data(index).as_ref() != Some(&row) {
-                if index < self.slots.row_count() {
-                    self.slots.set_row_data(index, row);
-                } else {
-                    self.slots.push(row);
-                }
-            }
-        }
         let data = ui.global::<ControlsData>();
         data.set_rows(i32::from(layout.rows()));
         data.set_muted(self.sample.muted);
+        data.set_output_name(self.system.output.clone().unwrap_or_else(|| "No output device".into()).into());
+        let devices: Vec<ControlDevice> = self
+            .system
+            .battery
+            .map(|battery| ControlDevice { icon: "pc".into(), name: "This PC".into(), percent: i32::from(battery.percent), charging: battery.charging })
+            .into_iter()
+            .collect();
+        let model = data.get_devices();
+        let same = model.row_count() == devices.len() && devices.iter().enumerate().all(|(index, device)| model.row_data(index).as_ref() == Some(device));
+        if !same {
+            data.set_devices(Rc::new(VecModel::from(devices)).into());
+        }
     }
 }

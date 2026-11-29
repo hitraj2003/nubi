@@ -48,7 +48,10 @@ pub struct Tile {
 
 use Size::*;
 pub const CATALOG: &[Tile] = &[
-    Tile { id: "conn", name: "Connectivity", icon: "wifi", section: "Connectivity", sizes: &[S22, S41, S21], toggle: false },
+    Tile { id: "wifi", name: "Wi-Fi", icon: "wifi", section: "Connectivity", sizes: &[S11, S21], toggle: true },
+    Tile { id: "bt", name: "Bluetooth", icon: "bt", section: "Connectivity", sizes: &[S11, S21], toggle: true },
+    Tile { id: "air", name: "Airplane mode", icon: "air", section: "Connectivity", sizes: &[S11, S21], toggle: true },
+    Tile { id: "hot", name: "Hotspot", icon: "hot", section: "Connectivity", sizes: &[S11, S21], toggle: true },
     Tile { id: "bri", name: "Brightness", icon: "sun", section: "Display", sizes: &[S12, S22, S21, S41, S11], toggle: false },
     Tile { id: "vol", name: "Volume", icon: "vol", section: "Sound", sizes: &[S12, S22, S21, S41, S11], toggle: false },
     Tile { id: "focus", name: "Focus", icon: "focus", section: "Focus", sizes: &[S21, S11], toggle: true },
@@ -57,26 +60,32 @@ pub const CATALOG: &[Tile] = &[
     Tile { id: "project", name: "Project", icon: "project", section: "Display", sizes: &[S11, S21], toggle: true },
     Tile { id: "share", name: "Nearby sharing", icon: "share", section: "Connectivity", sizes: &[S11, S21], toggle: true },
     Tile { id: "settings", name: "Settings", icon: "gear", section: "Windows", sizes: &[S11, S21], toggle: true },
+    // One-tap actions.
+    Tile { id: "lock", name: "Lock", icon: "lock", section: "Windows", sizes: &[S11, S21], toggle: true },
+    Tile { id: "sleep", name: "Sleep", icon: "sleep", section: "Windows", sizes: &[S11, S21], toggle: true },
+    Tile { id: "shot", name: "Screenshot", icon: "shot", section: "Capture", sizes: &[S11, S21], toggle: true },
+    Tile { id: "record", name: "Screen record", icon: "record", section: "Capture", sizes: &[S11, S21], toggle: true },
+    Tile { id: "camera", name: "Camera", icon: "camera", section: "Capture", sizes: &[S11, S21], toggle: true },
+    Tile { id: "calc", name: "Calculator", icon: "calc", section: "Apps", sizes: &[S11, S21], toggle: true },
+    Tile { id: "timer", name: "Timer", icon: "timer", section: "Apps", sizes: &[S11, S21], toggle: true },
+    Tile { id: "clip", name: "Clipboard", icon: "clip", section: "Apps", sizes: &[S11, S21], toggle: true },
+    Tile { id: "emoji", name: "Emoji", icon: "emoji", section: "Apps", sizes: &[S11, S21], toggle: true },
+    Tile { id: "captions", name: "Live captions", icon: "captions", section: "Accessibility", sizes: &[S11, S21], toggle: true },
+    // System on/off settings.
+    Tile { id: "dark", name: "Dark mode", icon: "dark", section: "Display", sizes: &[S11, S21], toggle: true },
+    Tile { id: "rotate", name: "Rotation lock", icon: "rotate", section: "Display", sizes: &[S11, S21], toggle: true },
+    Tile { id: "filter", name: "Color filter", icon: "filter", section: "Accessibility", sizes: &[S11, S21], toggle: true },
+    Tile { id: "micmute", name: "Mic mute", icon: "mic", section: "Sound", sizes: &[S11, S21], toggle: true },
+    Tile { id: "mono", name: "Mono audio", icon: "mono", section: "Sound", sizes: &[S11, S21], toggle: true },
+    Tile { id: "awake", name: "Keep awake", icon: "awake", section: "Power", sizes: &[S11, S21], toggle: true },
     Tile { id: "output", name: "Sound output", icon: "airplay", section: "Sound", sizes: &[S21, S11, S41], toggle: false },
-    Tile { id: "batt", name: "Batteries", icon: "batt", section: "Devices", sizes: &[S41, S22, S21], toggle: false },
+    Tile { id: "batt", name: "Batteries", icon: "batt", section: "Devices", sizes: &[S41, S22, S21, S11], toggle: false },
     Tile { id: "launch", name: "Quick launch", icon: "grid", section: "Apps", sizes: &[S41, S22, S21], toggle: false },
 ];
 
 pub fn tile(id: &str) -> Option<&'static Tile> {
     CATALOG.iter().find(|tile| tile.id == id)
 }
-
-/// Toggles the grouped Connectivity tile can hold in its slots.
-pub const CONN_KEYS: &[(&str, &str)] = &[
-    ("wifi", "Wi-Fi"),
-    ("bt", "Bluetooth"),
-    ("air", "Airplane mode"),
-    ("hot", "Hotspot"),
-    ("share", "Nearby sharing"),
-    ("focus", "Focus"),
-    ("night", "Night light"),
-    ("saver", "Energy saver"),
-];
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Item {
@@ -91,22 +100,20 @@ pub struct Item {
 #[serde(default)]
 pub struct Layout {
     pub items: Vec<Item>,
-    /// Connectivity slots; empty string = empty slot.
+    /// Slots of the old grouped Connectivity tile, read once to split it (see `sanitize`).
+    #[serde(skip_serializing)]
     pub slots: [String; 4],
-    /// Slot shown two circles wide.
-    pub wide: [bool; 4],
 }
 
 impl Default for Layout {
     fn default() -> Self {
         let items = [
-            ("conn", S22), ("bri", S12), ("vol", S12), ("focus", S21), ("night", S11), ("saver", S11),
+            ("wifi", S11), ("bt", S11), ("air", S11), ("hot", S11), ("bri", S12), ("vol", S12), ("focus", S21), ("night", S11), ("saver", S11),
             ("share", S11), ("project", S11), ("settings", S11), ("output", S21), ("batt", S41), ("launch", S41),
         ];
         Self {
             items: items.iter().map(|&(id, size)| Item { id: id.into(), size, at: None }).collect(),
-            slots: ["wifi".into(), "bt".into(), "air".into(), "share".into()],
-            wide: [false; 4],
+            slots: Default::default(),
         }
     }
 }
@@ -237,17 +244,25 @@ impl Layout {
         self.index(id).is_some()
     }
 
-    /// Connectivity slot that may grow two circles wide (a neighbor in the same row exists).
-    pub fn can_wide(&self, slot: usize) -> bool {
-        match self.items.iter().find(|item| item.id == "conn").map(|item| item.size) {
-            Some(S41) => slot < 3,
-            Some(S22) => slot.is_multiple_of(2),
-            _ => false,
-        }
-    }
-
     /// Drops unknown tiles, duplicates and sizes the catalog no longer allows.
     pub fn sanitize(mut self) -> Self {
+        // Layouts saved before the split hold one grouped "conn" tile: replace it with its slots
+        // as separate 1x1 toggles, in slot order, where it was.
+        if let Some(index) = self.index("conn") {
+            let at = self.items[index].at;
+            let keys: Vec<Item> = self
+                .slots
+                .iter()
+                .filter(|key| tile(key).is_some() && !self.items.iter().any(|item| &item.id == *key))
+                .enumerate()
+                .map(|(offset, key)| Item {
+                    id: key.clone(),
+                    size: S11,
+                    at: at.map(|(col, row)| ((col + u8::try_from(offset).unwrap_or(0)).min(COLS - 1), row)),
+                })
+                .collect();
+            self.items.splice(index..=index, keys);
+        }
         let mut seen = Vec::new();
         self.items.retain_mut(|item| {
             let Some(tile) = tile(&item.id) else { return false };
@@ -263,11 +278,6 @@ impl Layout {
             }
             true
         });
-        for slot in &mut self.slots {
-            if !slot.is_empty() && !CONN_KEYS.iter().any(|(key, _)| key == slot) {
-                slot.clear();
-            }
-        }
         self
     }
 }
@@ -311,13 +321,9 @@ mod tests {
                 assert!(!overlap, "{a:?} overlaps {b:?}");
             }
         }
-        assert_eq!(at(&layout, "conn"), Cell { col: 0, row: 0, w: 2, h: 2 });
-        assert_eq!(at(&layout, "bri"), Cell { col: 2, row: 0, w: 1, h: 2 });
-        assert_eq!(at(&layout, "focus"), Cell { col: 4, row: 0, w: 2, h: 1 });
-        // Dense packing fills the holes left of wide tiles.
-        assert_eq!(at(&layout, "night"), Cell { col: 6, row: 0, w: 1, h: 1 });
-        assert_eq!(at(&layout, "share"), Cell { col: 4, row: 1, w: 1, h: 1 });
-        assert_eq!(layout.rows(), 4);
+        assert_eq!(at(&layout, "wifi"), Cell { col: 0, row: 0, w: 1, h: 1 });
+        assert_eq!(at(&layout, "hot"), Cell { col: 3, row: 0, w: 1, h: 1 });
+        assert_eq!(at(&layout, "bri"), Cell { col: 4, row: 0, w: 1, h: 2 });
     }
 
     #[test]
@@ -356,17 +362,15 @@ mod tests {
         let json = r#"{"items":[{"id":"cast","size":"1x1"},{"id":"vol","size":"4x2"},{"id":"vol","size":"1x1"}],"slots":["wifi","nope","",""]}"#;
         let layout = serde_json::from_str::<Layout>(json).unwrap().sanitize();
         assert_eq!(layout.items, vec![Item { id: "vol".into(), size: S12, at: None }]);
-        assert_eq!(layout.slots[1], "");
-        assert_eq!(layout.wide, [false; 4]);
     }
 
     #[test]
-    fn wide_slots_follow_tile_size() {
-        let mut layout = Layout::default();
-        assert!(layout.can_wide(0) && !layout.can_wide(1) && layout.can_wide(2));
-        layout.resize("conn", S41);
-        assert!(layout.can_wide(2) && !layout.can_wide(3));
-        layout.resize("conn", S21);
-        assert!(!layout.can_wide(0));
+    fn saved_conn_tile_splits_into_separate_toggles() {
+        let json = r#"{"items":[{"id":"conn","size":"2x2","at":[2,1]},{"id":"share","size":"1x1"},{"id":"vol","size":"1x2"}],"slots":["wifi","bt","share",""]}"#;
+        let layout = serde_json::from_str::<Layout>(json).unwrap().sanitize();
+        let ids: Vec<&str> = layout.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, ["wifi", "bt", "share", "vol"], "share was already a tile, so it is not added twice");
+        assert_eq!(layout.items[0].at, Some((2, 1)));
+        assert_eq!(layout.items[1].at, Some((3, 1)));
     }
 }

@@ -75,6 +75,9 @@ unsafe extern "system" {
 thread_local! {
     static EXPANSION_OFFSET: Cell<f64> = const { Cell::new(0.) };
     static SHAPE: Cell<Shape> = const { Cell::new(Shape(crate::shape::CLOSED)) };
+    /// Extra clickable rectangle outside the notch shape (x, y, width, height in logical px),
+    /// used by the Controls "Add tiles" popover.
+    static POPOVER: Cell<Option<(f64, f64, f64, f64)>> = const { Cell::new(None) };
     static PLACE_DIRTY: Cell<bool> = const { Cell::new(true) };
     static SCENE: Cell<crate::shape::Scene> = const { Cell::new(crate::shape::Scene { edge: 0, offset: 0., width: WINDOW_WIDTH, height: WINDOW_HEIGHT }) };
 }
@@ -135,6 +138,10 @@ pub fn set_shape(shape: Shape) {
     SHAPE.with(|value| value.set(shape));
 }
 
+pub fn set_popover(rect: Option<(f64, f64, f64, f64)>) {
+    POPOVER.with(|value| value.set(rect));
+}
+
 pub fn set_expansion_offset(offset: f64) {
     EXPANSION_OFFSET.with(|value| value.set(offset));
 }
@@ -145,15 +152,15 @@ fn contains_screen(window: Hwnd, x: i32, y: i32) -> bool {
         return false;
     }
     let scale = f64::from(unsafe { GetDpiForWindow(window) }.max(96)) / 96.0;
+    let (px, py) = (f64::from(x - rect.left) / scale, f64::from(y - rect.top) / scale);
+    if POPOVER.with(Cell::get).is_some_and(|(left, top, width, height)| px >= left && px < left + width && py >= top && py < top + height) {
+        return true;
+    }
     SHAPE.with(|shape| {
         SCENE.with(|scene| {
             let mut geometry = scene.get();
             geometry.offset += EXPANSION_OFFSET.with(Cell::get);
-            geometry.contains(
-                shape.get(),
-                f64::from(x - rect.left) / scale,
-                f64::from(y - rect.top) / scale,
-            )
+            geometry.contains(shape.get(), px, py)
         })
     })
 }

@@ -869,6 +869,14 @@ pub fn run(
                     }
                 }
             }
+            native::set_popover(ui.get_popover_shown().then(|| {
+                (
+                    f64::from(ui.get_popover_x()),
+                    f64::from(ui.get_popover_y()),
+                    f64::from(ui.get_popover_width()),
+                    f64::from(ui.get_popover_height()),
+                )
+            }));
             if let Some(current) = native.pointer_inside() {
                 native.click_through(!current);
                 if current != inside {

@@ -11,9 +11,9 @@ import { NotchData, NotchProvider } from "notch-data.slint";
 import { Fixture } from "fixture.slint";
 import { Arc, ProviderMark, SourceIcon, Hint } from "parity-widgets.slint";
 import { LiveSessionRow, RequestCard, UpdateCard, NotchButton, NotchTip } from "notch-cards.slint";
-import { ControlsPane } from "controls.slint";
+import { ControlsPane, TileGallery } from "controls.slint";
 import { ControlsData } from "controls-data.slint";
-export { ControlsData, ControlTile, ControlSlot, ControlChoice, ControlDevice } from "controls-data.slint";
+export { ControlsData, ControlTile, ControlDevice } from "controls-data.slint";
 import "../assets/Geist400.ttf";
 import "../assets/Geist500.ttf";
 import "../assets/Geist600.ttf";
@@ -120,6 +120,16 @@ export component NotchWindow inherits Window {
     in property <float> equalizer-phase;
     in property <float> content-opacity: 1;
     in property <length> open-height: 188px;
+    out property <bool> popover-shown: ControlsData.gallery && ControlsData.editing && root.tab == 4 && root.view-mode == 3;
+    out property <length> popover-width: root.side ? root.width - root.shape-width - 24px : min(root.open-width, root.width - 16px);
+    // Always the full list. When the window has no room below (or above) the notch, the popover
+    // slides up (or down) over the notch's lower edge instead of being cut off or scrolling.
+    out property <length> popover-height: min(40px + ceil(ControlsData.tiles.length / 4) * 42px + 4px, root.height - 16px);
+    out property <length> popover-x: root.side ? (root.edge == 2 ? root.shape-x + root.shape-width + 8px : root.shape-x - self.popover-width - 8px)
+        : (root.width - self.popover-width) / 2;
+    out property <length> popover-y: root.side ? clamp(root.shape-y, 8px, root.height - self.popover-height - 8px)
+        : root.edge == 1 ? max(8px, root.shape-y - self.popover-height - 8px)
+        : min(root.shape-y + root.shape-height + 8px, root.height - self.popover-height - 8px);
     out property <length> compact-width: max(NotchData.providers.length == 1 ? 56px : 120px,
         round(compact-layout.preferred-width / 1px) * 1px);
     in property <string> menu-key;
@@ -168,7 +178,6 @@ export component NotchWindow inherits Window {
     in property <bool> alert-active;
     out property <length> notice-width: inline-pill.width;
     out property <length> notice-height: inline-pill.height;
-    out property <length> banner-space: root.inline-notifications && root.alert-active ? inline-banner.height + 8px : 0px;
     out property <length> requests-content-height: max(42px, requests-layout.preferred-height + (NotchData.update.id == "" ? 0px : update-card.height + (NotchData.requests.length == 0 ? 0px : Theme.space)));
     out property <bool> update-card-held: update-card.held;
     out property <length> controls-content-height: controls-pane.content-height + 6px;
@@ -327,10 +336,6 @@ export component NotchWindow inherits Window {
                             private property <string> icon: ["inbox", "sessions", "usage", "desktime", "controls"][index];
                             private property <bool> selected: root.tab == index;
                             private property <bool> hot: tab-touch.has-hover || tab-key.has-focus;
-                            changed hot => {
-                                if self.hot { root.tab-tip-x = self.x; root.tip-index = index + 3; }
-                                else if root.tip-index == index + 3 { root.tip-index = -1; }
-                            }
                             changed selected => { if self.selected { root.tab-geometry(self.x / 1px, self.width / 1px); } }
                             changed x => { if self.selected { root.tab-geometry(self.x / 1px, self.width / 1px); } }
                             changed width => { if self.selected { root.tab-geometry(self.x / 1px, self.width / 1px); } }
@@ -394,18 +399,13 @@ export component NotchWindow inherits Window {
                         accessible-action-default => { if index == 0 { root.refresh-usage(); } else if index == 1 { root.toggle-dnd(); } else { root.open-panel(); } }
                     }
                 }
-                inline-banner := InlineNotice {
-                    visible: root.banner-space > 0px;
-                    width-limit: max(64px, min(320px, root.open-width - 24px));
-                    x: 12px; y: 52px; background: Theme.row; border-radius: 12px;
-                }
                 viewport := Flickable {
                     private property <length> focus-position: NotchData.focus-y;
                     changed focus-position => {
                         if focus-position < self.absolute-position.y { self.content-y = min(0px, self.content-y + self.absolute-position.y - focus-position); }
                         else if focus-position + 40px > self.absolute-position.y + self.height { self.content-y = max(min(0px,self.height - self.content-height), self.content-y - (focus-position + 40px - self.absolute-position.y - self.height)); }
                     }
-                    x: 12px; y: 52px + root.banner-space + (1 - root.pane-p) * 6px; width: root.open-width - 24px; height: max(0px, root.open-height - 52px - root.banner-space - 16px);
+                    x: 12px; y: 52px + (1 - root.pane-p) * 6px; width: root.open-width - 24px; height: max(0px, root.open-height - 52px - 16px);
                     // Rows carry their own staggered fade; fading the whole viewport too would
                     // nest a second full-size offscreen layer per frame.
                     opacity: root.tab >= 2 ? root.pane-p : 1;
@@ -523,6 +523,11 @@ export component NotchWindow inherits Window {
                     }
                 }
             }
+        }
+        // Add tiles popover, outside the notch shape: below it (top edge), above it (bottom edge),
+        // or beside it (side edges). Its rectangle goes to the native hit test via popover-*.
+        if root.popover-shown : TileGallery {
+            x: root.popover-x; y: root.popover-y; width: root.popover-width; limit: root.popover-height;
         }
     }
     function menu-select(index: int) {
