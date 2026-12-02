@@ -2850,7 +2850,7 @@ dependencies = [
 
 [[package]]
 name = "nubi-app"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2876,7 +2876,7 @@ dependencies = [
 
 [[package]]
 name = "nubi-core"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "chrono",
  "dirs",
@@ -2889,7 +2889,7 @@ dependencies = [
 
 [[package]]
 name = "nubi-hook"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "nubi-core",
  "serde_json",
