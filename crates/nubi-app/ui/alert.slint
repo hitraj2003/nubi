@@ -27,13 +27,13 @@ export component NativeAlert inherits Window {
     private property <float> visual-width: capture-content ? natural-width : pill-width;
     private property <float> visual-height: capture-content ? natural-height : pill-height;
     private property <float> visual-scale: capture-content ? 1 : pill-scale;
-    // Wrapped bodies shrink to the narrowest width that keeps the same line count, so the
-    // pill has no empty space after the longest line (owner, 2026-11-28).
-    private property <length> wrap-height: wrap-256.preferred-height;
-    private property <length> body-fit: body-width-measure.preferred-width <= 256px ? body-width-measure.preferred-width
-        : wrap-160.preferred-height <= root.wrap-height ? 160px : wrap-176.preferred-height <= root.wrap-height ? 176px
-        : wrap-192.preferred-height <= root.wrap-height ? 192px : wrap-208.preferred-height <= root.wrap-height ? 208px
-        : wrap-224.preferred-height <= root.wrap-height ? 224px : wrap-240.preferred-height <= root.wrap-height ? 240px : 256px;
+    // Body hugs its text: Rust (`alert_fit::fit_body`) searches the narrowest width, to 1px,
+    // that keeps the 256px line count, so no space remains after the longest line.
+    in property <length> body-fit: min(body-width-measure.preferred-width, 256px);
+    in property <length> fit-probe: 256px;
+    out property <length> body-natural: body-width-measure.preferred-width;
+    out property <length> wrap-height: wrap-256.preferred-height;
+    out property <length> probe-height: probe.preferred-height;
     out property <float> natural-width: min(320px, 64px + max(title-measure.preferred-width, root.body-fit)) / 1px;
     private property <length> text-width: root.natural-width * 1px - 64px;
     private property <int> body-lines: root.heading == "" ? 3 : 2;
@@ -49,13 +49,8 @@ export component NativeAlert inherits Window {
     callback open-settings();
     title-measure := Text { text: root.heading; font-size: 13px; font-weight: 600; opacity: 0; }
     body-width-measure := Text { text: root.message; font-size: 11px; font-weight: 600; opacity: 0; }
-    wrap-160 := Text { width: 160px; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
-    wrap-176 := Text { width: 176px; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
-    wrap-192 := Text { width: 192px; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
-    wrap-208 := Text { width: 208px; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
-    wrap-224 := Text { width: 224px; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
-    wrap-240 := Text { width: 240px; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
     wrap-256 := Text { width: 256px; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
+    probe := Text { width: root.fit-probe; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap; opacity: 0; }
     body-measure := Text { width: root.text-width; text: root.message; font-size: 11px; font-weight: 600; wrap: word-wrap;
         max-lines: root.body-lines; overflow: elide; opacity: 0; }
     pill := Rectangle {

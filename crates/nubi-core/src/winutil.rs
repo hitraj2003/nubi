@@ -426,6 +426,43 @@ pub fn monitor_names() -> HashMap<String, String> {
     out
 }
 
+/// Display names in `EnumDisplayMonitors` order, the same order the notch uses to place itself
+/// by `settings.monitor`. Names come from [`monitor_names`]; repeated names get a number suffix.
+pub fn monitor_list() -> Vec<String> {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    unsafe extern "system" fn collect(m: HMONITOR, _: HDC, _: *mut windows_sys::Win32::Foundation::RECT, data: LPARAM) -> BOOL {
+        unsafe { &mut *(data as *mut Vec<HMONITOR>) }.push(m);
+        1
+    }
+    let mut handles: Vec<HMONITOR> = Vec::new();
+    unsafe {
+        EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(collect),
+            &mut handles as *mut Vec<HMONITOR> as LPARAM,
+        );
+    }
+    let friendly = monitor_names();
+    let mut out: Vec<String> = Vec::new();
+    for (i, m) in handles.into_iter().enumerate() {
+        let mut info: MONITORINFOEXW = unsafe { std::mem::zeroed() };
+        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        let gdi = if unsafe { GetMonitorInfoW(m, &mut info.monitorInfo) } != 0 {
+            String::from_utf16_lossy(&info.szDevice).trim_end_matches('\0').to_string()
+        } else {
+            String::new()
+        };
+        let base = friendly
+            .get(&gdi)
+            .cloned()
+            .unwrap_or_else(|| format!("Display {}", i + 1));
+        let taken = out.iter().filter(|n| n.as_str() == base || n.starts_with(&format!("{base} ("))).count();
+        out.push(if taken == 0 { base } else { format!("{base} ({})", taken + 1) });
+    }
+    out
+}
+
 #[cfg(test)]
 mod focus_tests {
     use super::{add_console_host, focused_host, named_terminal, nearest_host, terminal_host, titled_host};

@@ -140,6 +140,7 @@ impl Alerts {
             .into(),
         );
         ui.set_message(crate::alert_text::card_body(&alert.body).into());
+        fit_body(ui);
         ui.set_kind(alert.kind.into());
         if let Some(popup) = &self
             .surface
@@ -423,6 +424,12 @@ mod render_tests {
                 ui.set_message(format!("{message}\nExtra lines must be elided.\nThis line must also be elided.").into());
                 assert_eq!(ui.get_natural_height(), natural_height);
                 ui.set_message(message.into());
+                super::fit_body(&ui);
+                let fit = ui.get_body_fit();
+                assert!(fit <= 256.);
+                ui.set_fit_probe(fit - 1.);
+                assert!(ui.get_probe_height() > ui.get_wrap_height(), "1px narrower must add a line");
+                ui.set_body_fit(256.);
                 ui.set_pill_width(ui.get_natural_width());
                 ui.set_pill_height(natural_height);
                 assert_eq!(ui.get_hit_x(), 200.);
@@ -485,4 +492,26 @@ fn icon_progress(time: f64) -> f64 {
         }
     }
     1. - (1. - (low + high) / 2.).powi(3)
+}
+
+/// Narrowest body width (1px steps) that keeps the line count of a 256px body, so the pill
+/// hugs the longest line. One-line bodies use their natural width.
+pub(crate) fn fit_body(ui: &NativeAlert) {
+    let natural = ui.get_body_natural();
+    if natural <= 256. {
+        ui.set_body_fit(natural.ceil());
+        return;
+    }
+    let target = ui.get_wrap_height();
+    let (mut lo, mut hi) = (1u32, 256u32);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        ui.set_fit_probe(mid as f32);
+        if ui.get_probe_height() <= target {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    ui.set_body_fit(lo as f32);
 }

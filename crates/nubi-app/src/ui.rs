@@ -420,24 +420,10 @@ impl Surfaces {
         panel.show()?;
         panel.invoke_take_focus();
         if let Some(state) = &self.panel_state {
-            let names = Rc::new(RefCell::new(Vec::new()));
-            let collected = names.clone();
-            panel.window().with_winit_window(move |window| {
-                let friendly = nubi_core::winutil::monitor_names();
-                *collected.borrow_mut() = window
-                    .available_monitors()
-                    .enumerate()
-                    .map(|(i, monitor)| {
-                        let name = monitor
-                            .name()
-                            .unwrap_or_else(|| format!("Display {}", i + 1));
-                        friendly.get(&name).cloned().unwrap_or(name)
-                    })
-                    .collect();
-            });
+            // Win32 order matches notch placement; winit order and timing did not.
             state
                 .borrow_mut()
-                .set_monitors(panel, names.borrow().clone());
+                .set_monitors(panel, nubi_core::winutil::monitor_list());
         }
         foreground(panel.window());
         present_settings(panel.as_weak(), 60);
